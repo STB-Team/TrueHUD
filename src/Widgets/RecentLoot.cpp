@@ -38,22 +38,26 @@ namespace
 
 namespace Scaleform
 {
-	void RecentLoot::Update([[maybe_unused]] float a_deltaTime)
+	void RecentLoot::Update(float a_deltaTime)
 	{
-		const bool wide = IsWideRecentLoot(*_view);
-		if (wide || _positionIsWide) {
-			// При смене viewport пересчитываем только X, не перезапуская
-			// сообщения и не меняя высоту, масштаб, прозрачность или список.
-			if (const auto def = _view->GetMovieDef()) {
-				const auto x = RecentLootX(*_view, def->GetWidth(), wide);
-				if (_acceptedX != x) {
-					RE::GFxValue::DisplayInfo info;
-					info.SetX(x);
-					if (_object.SetDisplayInfo(info))
-						_acceptedX = x;
+		// Геометрия меняется редко; MCM обновляет позицию сразу через UpdatePosition.
+		// Не читаем viewport и Scaleform rectangles на каждом кадре.
+		_positionCheckRemaining -= a_deltaTime;
+		if (_positionCheckRemaining <= 0.0f) {
+			_positionCheckRemaining = 0.25f;
+			const bool wide = IsWideRecentLoot(*_view);
+			if (wide || _positionIsWide) {
+				if (const auto def = _view->GetMovieDef()) {
+					const auto x = RecentLootX(*_view, def->GetWidth(), wide);
+					if (_acceptedX != x) {
+						RE::GFxValue::DisplayInfo info;
+						info.SetX(x);
+						if (_object.SetDisplayInfo(info))
+							_acceptedX = x;
+					}
+					if (_acceptedX == x)
+						_positionIsWide = wide;
 				}
-				if (_acceptedX == x)
-					_positionIsWide = wide;
 			}
 		}
 		_object.Invoke("update");
@@ -124,6 +128,7 @@ namespace Scaleform
 
 	void RecentLoot::UpdatePosition()
 	{
+		_positionCheckRemaining = 0.25f;
 		RE::GFxValue::DisplayInfo displayInfo;
 		float scale = Settings::fRecentLootScale * 100.f;
 		displayInfo.SetScale(scale, scale);

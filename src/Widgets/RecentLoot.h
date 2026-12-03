@@ -33,5 +33,6 @@ namespace Scaleform
 	private:
 		std::optional<float> _acceptedX;
 		bool _positionIsWide = false;
+		float _positionCheckRemaining = 0.0f;
 	};
 }
