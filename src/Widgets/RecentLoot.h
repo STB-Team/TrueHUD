@@ -1,5 +1,6 @@
 #pragma once
 #include "TrueHUDAPI.h"
+#include <optional>
 
 namespace Scaleform
 {
@@ -28,5 +29,9 @@ namespace Scaleform
 		void ProcessAmmoIcon(RE::TESBoundObject* a_object, std::string& a_outIconLabel, uint32_t& a_outIconColor);
 		void ProcessPotionIcon(RE::TESBoundObject* a_object, std::string& a_outIconLabel, uint32_t& a_outIconColor);
 		void ProcessSoulGemIcon(RE::TESBoundObject* a_object, std::string& a_outIconLabel, uint32_t& a_outIconColor);
+
+	private:
+		std::optional<float> _acceptedX;
+		bool _positionIsWide = false;
 	};
 }

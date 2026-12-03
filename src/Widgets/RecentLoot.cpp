@@ -3,10 +3,59 @@
 #include "Offsets.h"
 #include "Utils.h"
 
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+	bool IsWideRecentLoot(const RE::GFxMovieView& a_view)
+	{
+		// GFx viewport — фактическая область вывода, логическая ширина movieDef не подходит.
+		RE::GViewport viewport;
+		a_view.GetViewport(&viewport);
+		if (viewport.width <= 0 || viewport.height <= 0)
+			return false;
+		const auto aspect = static_cast<double>(viewport.width) / viewport.height;
+		return aspect >= 2.25 && aspect <= 2.5;
+	}
+
+	float RecentLootX(const RE::GFxMovieView& a_view, float a_stageWidth, bool a_wide)
+	{
+		const auto normal = a_stageWidth * Settings::fRecentLootX;
+		if (!a_wide)
+			return normal;
+
+		const auto visible = a_view.GetVisibleFrameRect();
+		// LoadMovieEx записывает fSafeZoneX[Wide] в safeRect.left до установки
+		// viewport. Это симметричный отступ, а не абсолютная левая граница.
+		const auto margin = std::max(0.0f, a_view.GetSafeRect().left);
+		const auto width = visible.right - visible.left - 2.0f * margin;
+		if (!std::isfinite(visible.left) || !std::isfinite(width) || width <= 0.0f)
+			return normal;
+		return visible.left + margin + width * Settings::fRecentLootX;
+	}
+}
+
 namespace Scaleform
 {
 	void RecentLoot::Update([[maybe_unused]] float a_deltaTime)
 	{
+		const bool wide = IsWideRecentLoot(*_view);
+		if (wide || _positionIsWide) {
+			// При смене viewport пересчитываем только X, не перезапуская
+			// сообщения и не меняя высоту, масштаб, прозрачность или список.
+			if (const auto def = _view->GetMovieDef()) {
+				const auto x = RecentLootX(*_view, def->GetWidth(), wide);
+				if (_acceptedX != x) {
+					RE::GFxValue::DisplayInfo info;
+					info.SetX(x);
+					if (_object.SetDisplayInfo(info))
+						_acceptedX = x;
+				}
+				if (_acceptedX == x)
+					_positionIsWide = wide;
+			}
+		}
 		_object.Invoke("update");
 	}
 
@@ -79,21 +128,21 @@ namespace Scaleform
 		float scale = Settings::fRecentLootScale * 100.f;
 		displayInfo.SetScale(scale, scale);
 
-		RE::GRectF rect = _view->GetVisibleFrameRect();
-		RE::NiPoint2 screenPos;
-
-		auto def = _view->GetMovieDef();
-		if (def) {
-			screenPos.x = def->GetWidth();
-			screenPos.y = def->GetHeight();
+		const bool wide = IsWideRecentLoot(*_view);
+		RE::NiPoint2 screenPos{};
+		if (const auto def = _view->GetMovieDef()) {
+			screenPos.x = RecentLootX(*_view, def->GetWidth(), wide);
+			screenPos.y = def->GetHeight() * Settings::fRecentLootY;
 		}
 
-		screenPos.x *= Settings::fRecentLootX;
-		screenPos.y *= Settings::fRecentLootY;
-
 		displayInfo.SetPosition(screenPos.x, screenPos.y);
-
-		_object.SetDisplayInfo(displayInfo);
+		if (_object.SetDisplayInfo(displayInfo)) {
+			_acceptedX = screenPos.x;
+			_positionIsWide = wide;
+		} else {
+			_acceptedX.reset();
+			_positionIsWide = _positionIsWide || wide;
+		}
 	}
 
 	void RecentLoot::LoadConfig()
